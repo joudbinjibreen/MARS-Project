@@ -1,4 +1,4 @@
-# MARS — AI Chart Analysis & Prediction
+# MARS AI Chart Analysis & Prediction
 
 LSTM-based market prediction with news sentiment, self-learning, explanations,
 and a TradingView (Lightweight Charts, open source) dashboard.
@@ -62,3 +62,4 @@ python pipeline.py --no-train      # quick refresh of predictions
 - Yahoo intraday history is limited to ~60 days; crypto (Binance) is deeper.
 - **This is a research tool, not financial advice. Never trade money you
   can't afford to lose based on a model.**
+disclaimer: the tool is for educational purposes only
