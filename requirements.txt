@@ -1,0 +1,6 @@
+torch>=2.0
+pandas>=2.0
+numpy
+scikit-learn
+yfinance>=0.2.40
+vaderSentiment

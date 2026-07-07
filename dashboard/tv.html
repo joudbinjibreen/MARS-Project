@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MARS — Pro Chart (TradingView Advanced Charts)</title>
+<style>
+  body { margin:0; background:#140d0b; color:#f5ede8;
+         font:14px/1.55 -apple-system,Segoe UI,Roboto,sans-serif; }
+  #tv { height:100vh; }
+  .setup { max-width:680px; margin:8vh auto; padding:26px;
+    background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.14);
+    border-radius:20px; backdrop-filter:blur(26px); }
+  .setup h1 { font-size:18px; letter-spacing:.06em; }
+  .setup code { background:rgba(255,255,255,.1); padding:2px 7px; border-radius:6px; font-size:12.5px; }
+  .setup a { color:#ffb98a; }
+  .setup ol li { margin:10px 0; }
+  .back { position:fixed; top:14px; left:14px; z-index:10; color:#ffc9a3;
+    background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.16);
+    border-radius:999px; padding:6px 14px; text-decoration:none; font-size:13px;
+    backdrop-filter:blur(18px); }
+</style>
+</head>
+<body>
+<a class="back" href="/">← MARS dashboard</a>
+<div id="tv"></div>
+<script>
+// Advanced Charts is a licensed product you must obtain from TradingView.
+// Once you have access, copy these two folders from their repo into mars/dashboard/:
+//   charting_library/   and   datafeeds/
+function showSetup(){
+  document.getElementById("tv").innerHTML = `
+  <div class="setup">
+    <h1>TradingView Advanced Charts — not installed yet</h1>
+    <p>This page is ready to run TradingView's full Charting Library, but the library
+       itself is licensed by TradingView and can't be bundled with MARS.</p>
+    <ol>
+      <li>Apply for free access at
+        <a href="https://www.tradingview.com/advanced-charts/" target="_blank">tradingview.com/advanced-charts</a>
+        (granted to public web projects; personal-use requests are usually declined —
+        the open-source fallback on the main dashboard remains fully functional).</li>
+      <li>When approved, clone their private repo and copy
+        <code>charting_library/</code> and <code>datafeeds/</code> into
+        <code>mars/dashboard/</code>.</li>
+      <li>Reload this page — the chart connects automatically to the MARS UDF
+        datafeed at <code>/udf</code> (already live on this server) with your
+        assets, both resolutions (1D & 15-min), and the AI projection overlay.</li>
+    </ol>
+  </div>`;
+}
+function loadScript(src){ return new Promise((ok,err)=>{
+  const s=document.createElement("script"); s.src=src; s.onload=ok; s.onerror=err;
+  document.head.appendChild(s); }); }
+
+(async () => {
+  try{
+    await loadScript("charting_library/charting_library.standalone.js");
+    await loadScript("datafeeds/udf/dist/bundle.js");
+  }catch(e){ return showSetup(); }
+  const widget = new TradingView.widget({
+    container: "tv", autosize: true,
+    symbol: "NVDA", interval: "1D",
+    datafeed: new Datafeeds.UDFCompatibleDatafeed("/udf"),
+    library_path: "charting_library/",
+    theme: "dark", timezone: "exchange",
+    overrides: {
+      "paneProperties.background": "#140d0b",
+      "mainSeriesProperties.candleStyle.upColor": "#6be0a2",
+      "mainSeriesProperties.candleStyle.downColor": "#ff6b5e",
+      "mainSeriesProperties.candleStyle.wickUpColor": "#6be0a2",
+      "mainSeriesProperties.candleStyle.wickDownColor": "#ff6b5e",
+    },
+  });
+  widget.onChartReady(async () => {
+    try{
+      const D = await (await fetch("data.js")).text();
+      const payload = JSON.parse(D.split("=").slice(1).join("=").replace(/\0/g,"").trim());
+      const sym = widget.activeChart().symbol().split(":").pop();
+      const a = payload.assets.find(x => x.asset === sym);
+      const r = a && a.kind_results.trend;
+      if(!r) return;
+      const end = r.last_time + 10 * 86400;
+      widget.activeChart().createMultipointShape(
+        [{time:r.last_time, price:r.last_price},
+         {time:end, price:r.last_price*(1+r.expected_return)}],
+        {shape:"trend_line", lock:true, disableSelection:true,
+         overrides:{linecolor:"#ffb98a", linestyle:2, linewidth:2},
+         text:"MARS: "+r.direction.toUpperCase()+" "+(r.confidence*100).toFixed(0)+"%"});
+    }catch(e){ console.warn("MARS overlay failed:", e); }
+  });
+})();
+</script>
+</body>
+</html>

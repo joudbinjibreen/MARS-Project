@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MARS — AI Chart Analysis</title>
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<script src="data.js"></script>
+<style>
+  :root {
+    --up:#6be0a2; --down:#ff6b5e; --flat:#ffc266;
+    --text:#f5ede8; --muted:rgba(245,237,232,.55);
+    --glass:rgba(255,255,255,.06); --glass-border:rgba(255,255,255,.14);
+    --accent:#ff8a50;
+  }
+  * { box-sizing:border-box; margin:0; }
+  html,body { min-height:100%; }
+  body { color:var(--text); font:14px/1.55 -apple-system,"SF Pro Text",Segoe UI,Roboto,sans-serif;
+         background:#140d0b; position:relative; overflow-x:hidden; }
+  body::before, body::after, .orb1, .orb2, .orb3 {
+    content:""; position:fixed; border-radius:50%; pointer-events:none; z-index:0; }
+  body::before { width:160vw; height:160vw; left:-30vw; top:55vh;
+    background:radial-gradient(circle at 50% 0%, #ff9a5c 0%, #e2542f 22%, #7a2c1c 45%, transparent 70%);
+    filter:blur(60px); opacity:.75; }
+  body::after { width:520px; height:520px; right:-140px; top:-160px;
+    background:radial-gradient(circle at 35% 35%, #ffb684, #ff7a3d 55%, transparent 72%);
+    filter:blur(50px); opacity:.5; }
+  .orb1 { width:220px; height:220px; left:6vw; top:16vh;
+    background:radial-gradient(circle at 38% 32%, #ffd0a8, #ff8a50 60%, rgba(255,110,60,0) 75%);
+    filter:blur(14px); opacity:.55; }
+  .orb2 { width:120px; height:120px; right:24vw; top:8vh;
+    background:radial-gradient(circle at 40% 35%, #ffe3c4, #ff9a5c 65%, transparent 78%);
+    filter:blur(10px); opacity:.5; }
+  .orb3 { width:300px; height:300px; left:38vw; bottom:-120px;
+    background:radial-gradient(circle at 40% 30%, #ff9a5c, #c94f2a 60%, transparent 78%);
+    filter:blur(30px); opacity:.4; }
+  .stage { position:relative; z-index:1; }
+  header { padding:22px 28px 10px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  .logo { font-size:20px; font-weight:200; letter-spacing:.55em; text-transform:uppercase; }
+  .logo b { font-weight:600; color:var(--accent); }
+  select, button.tab, button.act {
+    background:var(--glass); color:var(--text);
+    border:1px solid var(--glass-border); border-radius:999px;
+    padding:7px 16px; font-size:13px; cursor:pointer;
+    backdrop-filter:blur(18px) saturate(1.5); -webkit-backdrop-filter:blur(18px) saturate(1.5);
+    transition:all .2s; }
+  select option { background:#241511; color:var(--text); }
+  button.tab:hover, button.act:hover { border-color:rgba(255,255,255,.32); }
+  button.tab.active { background:rgba(255,138,80,.18); border-color:rgba(255,158,100,.55); color:#ffc9a3; }
+  button.act { color:#ffc9a3; }
+  .muted { color:var(--muted); font-size:12px; }
+  .warn { margin:10px 28px 0; padding:9px 16px; font-size:12px; color:var(--muted);
+    background:var(--glass); border:1px solid var(--glass-border); border-radius:12px;
+    backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); }
+  .layout { display:grid; grid-template-columns:1fr 375px; gap:16px; padding:16px 28px 32px; }
+  @media (max-width:1020px){ .layout{grid-template-columns:1fr} }
+  .card { background:var(--glass); border:1px solid var(--glass-border);
+    border-radius:20px; padding:18px; margin-bottom:16px;
+    backdrop-filter:blur(26px) saturate(1.6); -webkit-backdrop-filter:blur(26px) saturate(1.6);
+    box-shadow:0 12px 40px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.09); }
+  #chart { height:430px; }
+  h3 { font-size:11px; font-weight:500; text-transform:uppercase; letter-spacing:.22em;
+       color:var(--muted); margin-bottom:10px; }
+  .verdict { font-size:22px; font-weight:600; margin-bottom:8px; }
+  .verdict.up{color:var(--up)} .verdict.down{color:var(--down)} .verdict.flat{color:var(--flat)}
+  .kv { display:flex; justify-content:space-between; padding:4px 0; font-size:13px;
+        border-bottom:1px solid rgba(255,255,255,.05); }
+  .kv:last-child{border-bottom:0}
+  .kv span:first-child{color:var(--muted)}
+  .factor { padding:8px 12px; border-radius:12px; margin:7px 0; font-size:13px;
+            background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.07); }
+  .factor.b { border-left:3px solid var(--up); }
+  .factor.s { border-left:3px solid var(--down); }
+  .news { padding:9px 0; border-bottom:1px solid rgba(255,255,255,.06); font-size:13px; }
+  .news:last-child{border-bottom:0}
+  .news a { color:#ffb98a; text-decoration:none; }
+  .news a:hover { text-decoration:underline; }
+  .badge { display:inline-block; font-size:11px; border-radius:999px; padding:1px 9px; margin-left:6px;
+           border:1px solid rgba(255,255,255,.12); }
+  .badge.pos{ color:var(--up); background:rgba(107,224,162,.1); }
+  .badge.neg{ color:var(--down); background:rgba(255,107,94,.1); }
+  .badge.cred{ color:#ffc9a3; background:rgba(255,138,80,.1); }
+  /* modals */
+  .overlay { position:fixed; inset:0; background:rgba(10,5,3,.55); z-index:50;
+    display:none; align-items:center; justify-content:center;
+    backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
+  .overlay.open { display:flex; }
+  .modal { width:min(720px, 92vw); max-height:82vh; overflow:auto;
+    background:rgba(40,24,18,.72); border:1px solid var(--glass-border);
+    border-radius:22px; padding:22px;
+    backdrop-filter:blur(30px) saturate(1.6); -webkit-backdrop-filter:blur(30px) saturate(1.6);
+    box-shadow:0 24px 80px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.1); }
+  .modal h2 { font-size:16px; font-weight:600; margin-bottom:14px; letter-spacing:.04em; }
+  .modal label { display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
+  .modal input, .modal select.wide { width:100%; padding:9px 14px; font-size:14px; color:var(--text);
+    background:rgba(255,255,255,.07); border:1px solid var(--glass-border); border-radius:12px; }
+  .modal .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .btn-primary { margin-top:16px; width:100%; padding:11px; font-size:14px; cursor:pointer;
+    color:#1d0f08; font-weight:600; border:0; border-radius:999px;
+    background:linear-gradient(120deg,#ffb684,#ff7a3d); }
+  .close { float:right; cursor:pointer; color:var(--muted); font-size:18px; background:none; border:0; }
+  table.jr { width:100%; border-collapse:collapse; font-size:12.5px; }
+  table.jr th { text-align:left; color:var(--muted); font-weight:500; padding:6px 8px;
+    border-bottom:1px solid rgba(255,255,255,.14); font-size:11px; text-transform:uppercase; letter-spacing:.08em; }
+  table.jr td { padding:7px 8px; border-bottom:1px solid rgba(255,255,255,.05); }
+  .ok{color:var(--up)} .bad{color:var(--down)} .open-s{color:var(--flat)}
+  #addMsg { margin-top:10px; font-size:13px; color:#ffc9a3; }
+</style>
+</head>
+<body>
+<span class="orb1"></span><span class="orb2"></span><span class="orb3"></span>
+<div class="stage">
+<header>
+  <div class="logo">MA<b>RS</b></div>
+  <select id="assetSel"></select>
+  <button class="tab active" data-kind="trend">Multi-day trend</button>
+  <button class="tab" data-kind="intraday">Intraday · 2h</button>
+  <button class="tab" data-kind="live">● Live · 1m</button>
+  <select id="curSel" title="display currency"></select>
+  <button class="act" id="addBtn">＋ Add asset</button>
+  <button class="act" id="refBtn" title="fetch fresh data & retrain">⟳ Refresh data</button>
+  <button class="act" id="jrBtn">☰ Journal</button>
+  <button class="act" onclick="location.href='tv.html'" title="TradingView Advanced Charts (license required)">📊 Pro chart</button>
+  <span class="muted" id="genTime"></span>
+</header>
+<div class="warn">⚠️ Experimental research tool — probabilistic guesses, not financial advice. <span id="provWarn"></span> <span id="fxWarn"></span></div>
+<div class="layout">
+  <div>
+    <div class="card"><div id="chart"></div></div>
+    <div class="card">
+      <h3>Why the model thinks this</h3>
+      <div id="summary" style="margin-bottom:12px"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div><h3 style="color:var(--up)">Bullish forces</h3><div id="bull"></div></div>
+        <div><h3 style="color:var(--down)">Bearish forces</h3><div id="bear"></div></div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <div class="verdict" id="verdict"></div>
+      <div class="kv"><span>Last price</span><b id="lastpx"></b></div>
+      <div class="kv"><span>Last bar (your time)</span><b id="lastbar"></b></div>
+      <div class="kv"><span>Confidence (calibrated)</span><b id="conf"></b></div>
+      <div class="kv"><span>Expected move</span><b id="expret"></b></div>
+      <div class="kv"><span>Horizon</span><b id="horizon"></b></div>
+      <div class="kv"><span>Validation accuracy</span><b id="valacc"></b></div>
+      <div class="kv"><span>Journal rolling accuracy</span><b id="rollacc"></b></div>
+      <div class="kv"><span>Data source</span><b id="prov"></b></div>
+    </div>
+    <div class="card">
+      <h3>News driving the read <span class="muted">(credibility-weighted)</span></h3>
+      <div id="news"></div>
+    </div>
+    <div class="card">
+      <h3>Self-learning journal <span class="muted">— <a href="#" id="jrLink" style="color:#ffb98a">view all</a></span></h3>
+      <div id="journal"></div>
+    </div>
+  </div>
+</div>
+</div>
+
+<div class="overlay" id="addOverlay">
+  <div class="modal">
+    <button class="close" data-close="addOverlay">✕</button>
+    <h2>Request a new asset</h2>
+    <div class="row">
+      <div><label>Display name</label><input id="aName" placeholder="TSLA, XRPUSD, SILVER…"></div>
+      <div><label>Data source</label>
+        <select id="aSource" class="wide">
+          <option value="yahoo">Yahoo (stocks · forex · commodities)</option>
+          <option value="binance">Binance (crypto)</option>
+        </select></div>
+    </div>
+    <div class="row">
+      <div><label>Symbol <span class="muted">(TSLA · EURJPY=X · SI=F · XRPUSDT)</span></label>
+        <input id="aSymbol" placeholder="leave empty to reuse name"></div>
+      <div><label>News search <span class="muted">(optional)</span></label>
+        <input id="aNews" placeholder="Tesla TSLA stock"></div>
+    </div>
+    <button class="btn-primary" id="aSubmit">Add & train model</button>
+    <div id="addMsg"></div>
+    <h2 style="margin-top:22px">Current assets</h2>
+    <div id="aList" class="muted">loading…</div>
+  </div>
+</div>
+
+<div class="overlay" id="jrOverlay">
+  <div class="modal">
+    <button class="close" data-close="jrOverlay">✕</button>
+    <h2>Prediction journal <span class="muted" id="jrCount"></span></h2>
+    <table class="jr">
+      <thead><tr><th>when</th><th>asset</th><th>horizon</th><th>call</th><th>conf</th>
+        <th>expected</th><th>actual</th><th>result</th></tr></thead>
+      <tbody id="jrBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const D = window.ORACLE_DATA || {assets:[]};
+const FX = D.fx || {rates:{USD:1}, symbols:{USD:"$"}, provenance:"static"};
+let kind = "trend", cur = localStorage.getItem("mars_cur") || "USD";
+let chart, candleSeries, predSeries;
+if(!FX.rates[cur]) cur = "USD";
+
+const TZ = -new Date().getTimezoneOffset() * 60;   // show chart in local time
+const lt = t => t + TZ;
+const rate = () => FX.rates[cur] || 1;
+const sym  = () => (FX.symbols||{})[cur] || cur+" ";
+const fmt  = v => {
+  const x = v * rate();
+  const dp = x < 2 ? 4 : x < 10 ? 3 : x >= 1000 ? 2 : 2;
+  return sym() + x.toLocaleString(undefined,{minimumFractionDigits:dp, maximumFractionDigits:dp});
+};
+
+const sel = document.getElementById("assetSel");
+D.assets.forEach((a,i)=>sel.add(new Option(a.asset, i)));
+sel.onchange = () => kind === "live" ? renderLive() : render();
+
+const curSel = document.getElementById("curSel");
+Object.keys(FX.rates).forEach(c=>curSel.add(new Option(c, c, false, c===cur)));
+curSel.onchange = () => { cur = curSel.value; localStorage.setItem("mars_cur", cur); render(); };
+if(FX.provenance !== "live")
+  document.getElementById("fxWarn").textContent =
+    "FX rates are " + (FX.provenance==="cache" ? "cached" : "approximate offline values") + ".";
+
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+  b.classList.add("active"); kind=b.dataset.kind;
+  kind === "live" ? renderLive() : render();
+});
+document.getElementById("genTime").textContent =
+  D.generated_at ? "generated " + new Date(D.generated_at*1000).toLocaleString() : "no data.js — run pipeline.py first";
+
+/* ---------- modals ---------- */
+const open  = id => document.getElementById(id).classList.add("open");
+const close = id => document.getElementById(id).classList.remove("open");
+document.querySelectorAll(".close").forEach(b=>b.onclick=()=>close(b.dataset.close));
+document.querySelectorAll(".overlay").forEach(o=>o.onclick=e=>{ if(e.target===o) o.classList.remove("open"); });
+document.getElementById("addBtn").onclick = async ()=>{
+  open("addOverlay");
+  const el = document.getElementById("aList");
+  try{
+    const st = await (await fetch("/api/status")).json();
+    el.innerHTML = st.assets.map(n=>
+      `<span class="badge cred" style="margin:3px;font-size:13px">${n}
+        <a href="#" data-rm="${n}" style="color:#ff6b5e;text-decoration:none;margin-left:5px">✕</a></span>`).join(" ");
+    el.querySelectorAll("[data-rm]").forEach(x=>x.onclick=async e=>{
+      e.preventDefault();
+      if(!confirm("Remove "+x.dataset.rm+"?")) return;
+      const r = await fetch("/api/remove-asset",{method:"POST",
+        headers:{"Content-Type":"application/json"},body:JSON.stringify({name:x.dataset.rm})});
+      document.getElementById("addMsg").textContent = (await r.json()).message || "removed";
+      x.parentElement.remove();
+    });
+  }catch(e){ el.textContent = "asset management needs the server: python serve.py"; }
+};
+const refBtn = document.getElementById("refBtn");
+refBtn.onclick = async () => {
+  try{
+    const r = await fetch("/api/refresh", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"});
+    await r.json();
+    refBtn.disabled = true;
+    const poll = setInterval(async ()=>{
+      try{
+        const st = await (await fetch("/api/status")).json();
+        const jobs = Object.values(st.jobs||{});
+        const running = jobs.filter(x=>x==="running").length;
+        refBtn.textContent = running ? `⟳ training… (${running} left)` : "⟳ done — reloading";
+        if(jobs.length && !running){ clearInterval(poll); setTimeout(()=>location.reload(), 1200); }
+      }catch(e){}
+    }, 3000);
+  }catch(e){
+    alert("Couldn't reach the MARS server. Make sure you opened the page via http://localhost:8765 (python serve.py), not by double-clicking the HTML file.");
+  }
+};
+document.getElementById("jrBtn").onclick  = showJournal;
+document.getElementById("jrLink").onclick = e=>{ e.preventDefault(); showJournal(); };
+
+/* ---------- add asset (needs serve.py) ---------- */
+document.getElementById("aSubmit").onclick = async () => {
+  const msg = document.getElementById("addMsg");
+  const name = document.getElementById("aName").value.trim().toUpperCase();
+  if(!name){ msg.textContent = "Give the asset a name first."; return; }
+  msg.textContent = "Requesting…";
+  try{
+    const r = await fetch("/api/add-asset", {method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({
+        name, symbol: document.getElementById("aSymbol").value.trim() || name,
+        source: document.getElementById("aSource").value,
+        news_query: document.getElementById("aNews").value.trim() })});
+    const j = await r.json();
+    msg.textContent = j.message || j.error || "done";
+  }catch(e){
+    msg.textContent = "Couldn't reach the MARS server. Start it with:  python serve.py  — then open http://localhost:8765 (the add-asset feature needs it).";
+  }
+};
+
+/* ---------- journal viewer ---------- */
+async function showJournal(){
+  let entries = D.journal_entries || [];
+  try{ const r = await fetch("/api/journal"); const j = await r.json();
+       if(j.entries) entries = j.entries; }catch(e){}
+  document.getElementById("jrCount").textContent = "· " + entries.length + " predictions";
+  document.getElementById("jrBody").innerHTML = entries.map(e=>{
+    const res = e.status==="open" ? '<span class="open-s">⧗ open</span>'
+      : e.success ? '<span class="ok">✓ correct</span>' : '<span class="bad">✗ wrong</span>';
+    const cls = e.direction==="up"?"ok":e.direction==="down"?"bad":"open-s";
+    return `<tr><td>${new Date(e.bar_time*1000).toLocaleDateString()}</td>
+      <td>${e.asset}</td><td>${e.kind}</td>
+      <td class="${cls}">${e.direction.toUpperCase()}</td>
+      <td>${(e.confidence*100).toFixed(0)}%</td>
+      <td>${(e.expected_return*100).toFixed(2)}%</td>
+      <td>${e.actual_return!=null ? (e.actual_return*100).toFixed(2)+"%" : "—"}</td>
+      <td>${res}</td></tr>`;
+  }).join("") || '<tr><td colspan="8" class="muted">no predictions yet</td></tr>';
+  open("jrOverlay");
+}
+
+/* ---------- live 1-minute mode ---------- */
+let liveTimer = null;
+function stopLive(){ if(liveTimer){ clearInterval(liveTimer); liveTimer = null; } }
+
+async function renderLive(){
+  stopLive();
+  const a = D.assets[sel.value|0]; if(!a) return;
+  initChart();
+  predSeries.setData([]);
+  const v = document.getElementById("verdict");
+  document.getElementById("summary").textContent =
+    "Live 1-minute view — raw market feed for fast-paced analysis. AI predictions live on the Intraday and Multi-day tabs.";
+  document.getElementById("bull").innerHTML = document.getElementById("bear").innerHTML =
+    '<span class="muted">not scored in live mode</span>';
+  const load = async (first) => {
+    try{
+      const r = await (await fetch("/api/live?symbol=" + encodeURIComponent(a.asset) +
+        "&t=" + Date.now(), {cache:"no-store"})).json();
+      if(r.s !== "ok" || !r.candles || !r.candles.length){
+        v.className = "verdict flat";
+        v.textContent = "no live 1m data";
+        document.getElementById("summary").textContent =
+          "Live fetch failed: " + (r.error || "market may be closed") + " — retrying every 20s.";
+        return;
+      }
+      const k = rate();
+      const lastC = r.candles[r.candles.length-1];
+      const px = lastC.close * k;
+      const prec = px < 2 ? 4 : px < 10 ? 3 : 2;
+      candleSeries.applyOptions({priceFormat:{type:"price",precision:prec,minMove:Math.pow(10,-prec)}});
+      candleSeries.setData(r.candles.map(c=>({time:lt(c.time), open:c.open*k,
+        high:c.high*k, low:c.low*k, close:c.close*k})));
+      if(first) chart.timeScale().fitContent();
+      const prev = r.candles[Math.max(0, r.candles.length-2)].close;
+      const chg = lastC.close/prev - 1;
+      v.className = "verdict " + (chg >= 0 ? "up" : "down");
+      v.textContent = "● LIVE " + fmt(lastC.close);
+      lastpx.textContent = fmt(lastC.close);
+      lastbar.textContent = new Date(lastC.time*1000).toLocaleTimeString() +
+        " · checked " + new Date().toLocaleTimeString();
+      horizon.textContent = "1-minute bars";
+      conf.textContent = expret.textContent = valacc.textContent =
+        rollacc.textContent = "—";
+      prov.textContent = "live 1m feed";
+    }catch(e){
+      v.className = "verdict flat";
+      v.textContent = "live mode needs the server";
+      document.getElementById("summary").textContent =
+        "Start MARS with:  python serve.py  — live 1m data streams through it.";
+      stopLive();
+    }
+  };
+  await load(true);
+  let sec = 10;
+  liveTimer = setInterval(async ()=>{
+    sec--;
+    genTimeEl.textContent = "live: next check in " + sec + "s";
+    if(sec <= 0){ sec = 10; await load(false); }
+  }, 1000);
+}
+const genTimeEl = document.getElementById("genTime");
+
+/* ---------- chart ---------- */
+function initChart(){
+  const el = document.getElementById("chart"); el.innerHTML="";
+  chart = LightweightCharts.createChart(el,{
+    layout:{background:{color:"transparent"},textColor:"rgba(245,237,232,.55)"},
+    grid:{vertLines:{color:"rgba(255,255,255,.05)"},horzLines:{color:"rgba(255,255,255,.05)"}},
+    timeScale:{timeVisible:true,borderColor:"rgba(255,255,255,.12)"},
+    rightPriceScale:{borderColor:"rgba(255,255,255,.12)"}, height:430,
+    width: el.clientWidth });
+  candleSeries = chart.addCandlestickSeries({upColor:"#6be0a2",downColor:"#ff6b5e",
+    wickUpColor:"#6be0a2",wickDownColor:"#ff6b5e",borderVisible:false});
+  predSeries = chart.addLineSeries({color:"#ffb98a",lineWidth:2,lineStyle:2,title:"AI projection"});
+  new ResizeObserver(()=>chart.applyOptions({width:el.clientWidth})).observe(el);
+}
+
+function render(){
+  stopLive();
+  genTimeEl.textContent = D.generated_at ? "generated " + new Date(D.generated_at*1000).toLocaleString() : "";
+  const a = D.assets[sel.value|0]; if(!a) return;
+  const r = a.kind_results[kind];
+  initChart();
+  if(!r){ document.getElementById("verdict").textContent="no data for this horizon"; return; }
+  const k = rate();
+  // decimal precision: forex-style 4dp when price < 2, else sensible defaults
+  const px = r.last_price * k;
+  const prec = px < 2 ? 4 : px < 10 ? 3 : 2;
+  const pf = {type:"price", precision:prec, minMove:Math.pow(10,-prec)};
+  candleSeries.applyOptions({priceFormat:pf});
+  predSeries.applyOptions({priceFormat:pf});
+  candleSeries.setData(r.candles.map(c=>({time:lt(c.time), open:c.open*k, high:c.high*k,
+    low:c.low*k, close:c.close*k})));
+
+  const step = kind==="trend" ? 86400 : 900;
+  const bars = kind==="trend" ? 10 : 8;
+  const proj=[]; for(let i=0;i<=bars;i++){
+    proj.push({time:lt(r.last_time)+i*step, value:r.last_price*k*(1+r.expected_return*i/bars)});}
+  predSeries.setData(proj);
+  candleSeries.setMarkers([{time:lt(r.last_time),position:"aboveBar",
+    color:r.direction==="up"?"#6be0a2":r.direction==="down"?"#ff6b5e":"#ffc266",
+    shape:r.direction==="up"?"arrowUp":r.direction==="down"?"arrowDown":"circle",
+    text:r.direction.toUpperCase()+" "+(r.confidence*100).toFixed(0)+"%"}]);
+  chart.timeScale().fitContent();
+
+  const v=document.getElementById("verdict");
+  v.textContent = {up:"▲ LIKELY UP",down:"▼ LIKELY DOWN",flat:"◆ SIDEWAYS / NO EDGE"}[r.direction];
+  v.className = "verdict "+r.direction;
+  lastpx.textContent = fmt(r.last_price);
+  lastbar.textContent = new Date(r.last_time*1000).toLocaleString();
+  conf.textContent=(r.confidence*100).toFixed(0)+"% (raw "+(r.raw_confidence*100).toFixed(0)+"%)";
+  expret.textContent=(r.expected_return*100).toFixed(2)+"%";
+  horizon.textContent=r.horizon_label;
+  valacc.textContent=r.metrics.val_acc!=null?(r.metrics.val_acc*100).toFixed(1)+"%":"—";
+  rollacc.textContent=r.rolling_accuracy!=null?(r.rolling_accuracy*100).toFixed(0)+"%":"warming up";
+  prov.textContent=r.provenance;
+  document.getElementById("provWarn").textContent =
+    r.provenance==="synthetic" ? "Currently SYNTHETIC demo data (offline build) — run pipeline.py with internet for live data." : "";
+  document.getElementById("summary").textContent=r.explanation.summary;
+
+  const mk=(list,cls)=>list.length?list.map(f=>`<div class="factor ${cls}"><b>${f.factor}</b>: ${f.detail}</div>`).join(""):'<span class="muted">none dominant</span>';
+  document.getElementById("bull").innerHTML=mk(r.explanation.bullish_factors,"b");
+  document.getElementById("bear").innerHTML=mk(r.explanation.bearish_factors,"s");
+
+  document.getElementById("news").innerHTML=(a.news||[]).slice(0,8).map(n=>
+    `<div class="news"><a href="${n.link}" target="_blank">${n.title}</a><br>
+     <span class="muted">${n.source} · ${n.age_h}h ago</span>
+     <span class="badge cred">cred ${(n.credibility*100).toFixed(0)}%</span>
+     <span class="badge ${n.sentiment>=0?"pos":"neg"}">${n.sentiment>0?"+":""}${n.sentiment}</span></div>`
+  ).join("")||'<span class="muted">no news available (offline)</span>';
+
+  const js=D.journal_stats||{};
+  document.getElementById("journal").innerHTML=
+    `<div class="kv"><span>Total predictions</span><b>${js.total??0}</b></div>
+     <div class="kv"><span>Resolved</span><b>${js.resolved??0}</b></div>
+     <div class="kv"><span>Overall accuracy</span><b>${js.accuracy!=null?(js.accuracy*100).toFixed(0)+"%":"—"}</b></div>`+
+    (js.by_asset?Object.entries(js.by_asset).map(([k2,v2])=>
+      `<div class="kv"><span>${k2}</span><b>${(v2*100).toFixed(0)}%</b></div>`).join(""):"");
+}
+if(D.assets.length) render();
+</script>
+</body>
+</html>

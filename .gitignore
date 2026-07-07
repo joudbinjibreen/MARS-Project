@@ -1,0 +1,15 @@
+# generated at runtime — never commit
+__pycache__/
+*.pyc
+data/
+models/
+reports/journal.json
+reports/live_test_report.md
+dashboard/data.js
+
+# TradingView Advanced Charts is licensed — must NOT be committed publicly
+dashboard/charting_library/
+dashboard/datafeeds/
+
+# local user config (uncomment if you want yours private)
+assets.json
